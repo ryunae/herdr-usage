@@ -111,11 +111,25 @@ fn account() -> Option<String> {
     util::read_json(&util::home_path(".claude.json")).and_then(|v| util::get_str(&v, "oauthAccount.emailAddress").map(str::to_string))
 }
 
+/// Unexpired access token. Claude Code keeps its login in the Keychain item
+/// "Claude Code-credentials" under the login user's account name; other items with the same
+/// service name (e.g. account "unknown") can be left over and hold no token, so the account
+/// is named first. Expired tokens are skipped: only Claude Code refreshes them.
 fn token() -> Option<String> {
-    let from = |v: Value| util::get_str(&v, "claudeAiOauth.accessToken").map(str::to_string);
-    util::keychain("Claude Code-credentials", None)
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .and_then(from)
+    let from = |v: Value| {
+        let expired = util::get_epoch(&v, "claudeAiOauth.expiresAt").is_some_and(|e| e < util::now());
+        util::get_str(&v, "claudeAiOauth.accessToken")
+            .filter(|_| !expired)
+            .map(str::to_string)
+    };
+    let user = std::env::var("USER").ok();
+    [user.as_deref(), None]
+        .into_iter()
+        .find_map(|a| {
+            util::keychain("Claude Code-credentials", a)
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .and_then(from)
+        })
         .or_else(|| util::read_json(&util::env_dir("CLAUDE_CONFIG_DIR", ".claude").join(".credentials.json")).and_then(from))
 }
 
@@ -126,8 +140,21 @@ fn local(acct: &Option<String>) -> Option<Report> {
     if wins.is_empty() {
         return None;
     }
-    let observed = util::get_num(cache, "fetchedAtMs").map(|ms| (ms / 1000.0) as i64);
-    Some(Report::ok(KIND, NAME, acct.clone(), wins, Source::Local).observed(observed))
+    let observed = (util::get_num(cache, "fetchedAtMs")? / 1000.0) as i64;
+    Some(Report::ok(KIND, NAME, acct.clone(), wins, Source::Local).observed(Some(observed)))
+}
+
+/// How old Claude Code's own usage cache may be before `claude -p /usage` is asked instead.
+const FRESH: i64 = 15 * 60;
+
+/// After the API: a fresh cache wins; else the CLI; else the old cache, marked stale.
+fn after_api(cached: Option<Report>, cli: impl FnOnce() -> Option<Report>, now: i64) -> Option<Report> {
+    if cached.as_ref().is_some_and(|c| now - c.observed_at <= FRESH) {
+        return cached;
+    }
+    cli().or_else(|| {
+        cached.map(|c| Report { stale: true, ..c }.note("`claude -p /usage` failed; showing Claude Code's last cached numbers."))
+    })
 }
 
 fn cli(acct: &Option<String>) -> Option<Report> {
@@ -164,7 +191,7 @@ impl Provider for Claude {
             }
             status = Some(s);
         }
-        local(&acct).or_else(|| cli(&acct)).or_else(|| {
+        after_api(local(&acct), || cli(&acct), util::now()).or_else(|| {
             let note = status
                 .map(|s| util::http_error("claude", s))
                 .unwrap_or_else(|| "Could not read usage.".into());
@@ -181,6 +208,22 @@ mod tests {
 
     fn seoul(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
         Seoul.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp()
+    }
+
+    #[test]
+    fn old_cache_yields_to_cli() {
+        let now = util::now();
+        let week = |pct| vec![Window::new("Week", pct, Some(now + 86_400), Some(WEEK))];
+        let cached = |age| Some(Report::ok(KIND, NAME, None, week(1.0), Source::Local).observed(Some(now - age)));
+        let cli = || Some(Report::ok(KIND, NAME, None, week(7.0), Source::Cli));
+        // 5 hours old: the CLI's 7% wins over the cached 1%.
+        assert_eq!(after_api(cached(5 * HOUR), cli, now).unwrap().windows[0].percent, 7.0);
+        // Old cache and the CLI fails: cached numbers, marked stale.
+        let r = after_api(cached(5 * HOUR), || None, now).unwrap();
+        assert!(r.stale && r.windows[0].percent == 1.0);
+        // Fresh cache: used without running the CLI.
+        let r = after_api(cached(60), || panic!("CLI must not run"), now).unwrap();
+        assert_eq!((r.windows[0].percent, r.stale), (1.0, false));
     }
 
     #[test]
