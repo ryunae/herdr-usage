@@ -1,0 +1,91 @@
+//! Cursor CLI (`cursor-agent`). The usage call the CLI itself makes:
+//! POST api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage. Monthly window.
+//! Method reference: levi-qiao/herdr-agent-usage `src/providers/cursor.rs`.
+
+use super::{Detect, Login, Provider};
+use crate::model::{MONTH, Report, Source, Status, Window};
+use crate::util;
+use serde_json::{Value, json};
+
+pub struct Cursor;
+pub static P: Cursor = Cursor;
+const KIND: &str = "cursor";
+const NAME: &str = "Cursor";
+
+const D: Detect = Detect {
+    bins: &["cursor-agent"],
+    dirs: &[],
+    login: &[
+        Login::Keychain("cursor-access-token"),
+        Login::Json(".cursor/cli-config.json", &["authInfo.authId", "authInfo.userId"]),
+        Login::Json(".cursor/auth.json", &["accessToken"]),
+    ],
+};
+
+pub fn parse(body: &Value) -> Vec<Window> {
+    let reset = util::get_epoch(body, "billingCycleEnd");
+    [("planUsage.totalPercentUsed", "Month"), ("planUsage.apiPercentUsed", "Month (API)")]
+        .iter()
+        .filter_map(|(p, label)| Some(Window::new(*label, util::get_num(body, p)?, reset, Some(MONTH))))
+        .collect()
+}
+
+fn token() -> Option<String> {
+    util::keychain("cursor-access-token", Some("cursor-user")).or_else(|| {
+        util::read_json(&util::home_path(".cursor/auth.json")).and_then(|v| util::get_str(&v, "accessToken").map(str::to_string))
+    })
+}
+
+impl Provider for Cursor {
+    fn kind(&self) -> &'static str {
+        KIND
+    }
+    fn name(&self) -> &'static str {
+        NAME
+    }
+    fn fetch(&self) -> Option<Report> {
+        if let Some(r) = super::gate(&D, KIND, NAME) {
+            return r;
+        }
+        let acct = util::read_json(&util::home_path(".cursor/cli-config.json"))
+            .and_then(|v| util::get_str(&v, "authInfo.email").map(str::to_string));
+        let Some(tok) = token() else {
+            return Some(
+                Report::new(KIND, NAME, Status::NoInfo)
+                    .account(acct)
+                    .note("Login token not readable."),
+            );
+        };
+        let bearer = format!("Bearer {tok}");
+        let (s, body) = util::http_post(
+            "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+            &[("Authorization", &bearer), ("Connect-Protocol-Version", "1")],
+            &json!({}),
+        );
+        let wins = body.filter(|_| s == 200).map(|b| parse(&b)).unwrap_or_default();
+        Some(if wins.is_empty() {
+            Report::new(KIND, NAME, Status::Error)
+                .account(acct)
+                .note(util::http_error("cursor-agent", s))
+        } else {
+            Report::ok(KIND, NAME, acct, wins, Source::Api)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plan_usage() {
+        let end = (util::now() + 86_400) * 1000;
+        let body = json!({"billingCycleEnd": end.to_string(), "planUsage": {"totalPercentUsed": 55.6, "autoPercentUsed": 55.6}});
+        let w = parse(&body);
+        assert_eq!(w.len(), 1);
+        assert_eq!(
+            (w[0].label.as_str(), w[0].percent, w[0].resets_at),
+            ("Month", 55.6, Some(end / 1000))
+        );
+    }
+}
