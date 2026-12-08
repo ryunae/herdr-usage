@@ -24,6 +24,9 @@ The install step builds the binary with `cargo` when Rust is installed. Without 
 prebuilt binary of the pinned release and checks its SHA-256 before using it (macOS and Linux,
 arm64 and x86_64).
 
+Requirements: macOS or Linux, `sh` and `curl` (preinstalled on both), and `shasum` or `sha256sum`.
+Rust is optional. Windows is not supported yet.
+
 Open it with the `ryunae.herdr-usage.show` action, or bind a key in herdr's `config.toml`:
 
 ```toml

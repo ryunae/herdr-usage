@@ -1,3 +1,7 @@
 # Pinned prebuilt release for scripts/install.sh (used only when cargo is missing).
 # After a release, set the version and paste the release's SHA256SUMS lines below.
-# version:
+# version: 0.1.0
+10bc9b20bbf013c894f485502723093911c272cec71b383825182f1974f6133f  herdr-usage-v0.1.0-aarch64-apple-darwin.tar.gz
+377949a79a5e252c9a1e57cac03ee946ecf87ec96c4e6bf5a19dc2527b3c6d1a  herdr-usage-v0.1.0-aarch64-unknown-linux-gnu.tar.gz
+41e95ef9bdadc70ea27b1ba45ff4f5cd44a9bd07e008f82e8f1149314417073b  herdr-usage-v0.1.0-x86_64-apple-darwin.tar.gz
+bb7c071be918068041eb07b08da2311c6374a30dae51302b969473ee0c07069b  herdr-usage-v0.1.0-x86_64-unknown-linux-gnu.tar.gz
