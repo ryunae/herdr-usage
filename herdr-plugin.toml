@@ -1,0 +1,20 @@
+id = "ryunae.herdr-usage"
+name = "LLM Usage"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Weekly usage (% of limit, reset time) of locally logged-in Claude Code, Codex and Grok accounts"
+platforms = ["macos", "linux"]
+
+[[panes]]
+id = "dashboard"
+title = "LLM weekly usage"
+placement = "popup"
+width = "70%"
+height = 16
+command = ["sh", "run.sh", "dashboard"]
+
+[[actions]]
+id = "show"
+title = "Show LLM weekly usage"
+contexts = ["global", "workspace"]
+command = ["herdr", "plugin", "pane", "open", "--plugin", "ryunae.herdr-usage", "--entrypoint", "dashboard", "--placement", "popup", "--focus"]
