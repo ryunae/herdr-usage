@@ -3,14 +3,25 @@
 #  1. cargo on PATH  -> build from source.
 #  2. otherwise      -> download the prebuilt binary of the release pinned in
 #                       scripts/checksums.txt and check its SHA-256 before using it.
+# Then links it at a path that survives updates (the install folder changes each update):
+#   ${XDG_STATE_HOME:-~/.local/state}/herdr/plugins/ryunae.herdr-usage/bin/herdr-usage
 set -eu
 cd "$(dirname "$0")/.."
 BIN=target/release/herdr-usage
+STATE=${HERDR_PLUGIN_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/ryunae.herdr-usage}
+
+link() {
+    mkdir -p "$STATE/bin"
+    ln -sfn "$(pwd -P)/$BIN" "$STATE/bin/herdr-usage"
+    echo "herdr-usage: linked $STATE/bin/herdr-usage"
+}
 
 if command -v cargo >/dev/null 2>&1 || [ -x "$HOME/.cargo/bin/cargo" ]; then
     CARGO=$(command -v cargo || echo "$HOME/.cargo/bin/cargo")
     echo "herdr-usage: building with cargo"
-    exec "$CARGO" build --release --locked
+    "$CARGO" build --release --locked
+    link
+    exit 0
 fi
 
 case "$(uname -s)-$(uname -m)" in
@@ -44,3 +55,4 @@ mkdir -p target/release
 mv "$TMP/herdr-usage" "$BIN"
 chmod +x "$BIN"
 echo "herdr-usage: installed prebuilt v$VERSION"
+link

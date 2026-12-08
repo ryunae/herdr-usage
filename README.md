@@ -37,11 +37,13 @@ command = "ryunae.herdr-usage.show"
 description = "Agent usage"
 ```
 
-One line in the tab bar (optional; `[ui]` section of `config.toml`, adjust the path to the plugin):
+One line in the tab bar (optional; `[ui]` section of `config.toml`). Install links the binary at a
+fixed path that stays the same across plugin updates (under `$XDG_STATE_HOME` instead of
+`~/.local/state` if you set it):
 
 ```toml
 tab_bar_right = [
-  { type = "command", command = "sh /path/to/herdr-usage/run.sh line", interval_seconds = 60, timeout_seconds = 60 },
+  { type = "command", command = "~/.local/state/herdr/plugins/ryunae.herdr-usage/bin/herdr-usage line", interval_seconds = 60, timeout_seconds = 60 },
 ]
 ```
 
@@ -124,6 +126,7 @@ cargo test
 cargo clippy -- -D warnings
 cargo fmt --check
 cargo build --release && herdr plugin link .   # `plugin link` does not run the build step
+sh scripts/install.sh                           # also links the tab bar path to this checkout
 ./run.sh table --force                          # real accounts, network
 ```
 

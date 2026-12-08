@@ -18,10 +18,12 @@ struct Entry {
     good: Option<Report>,
 }
 
+/// herdr's plugin state dir; outside herdr (tab bar command) the same folder by default.
+/// scripts/install.sh links the binary under the same folder.
 pub fn path() -> PathBuf {
     std::env::var_os("HERDR_PLUGIN_STATE_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| util::home_path(".local/state/herdr/plugins/ryunae.herdr-usage"))
+        .unwrap_or_else(|| util::env_dir("XDG_STATE_HOME", ".local/state").join("herdr/plugins/ryunae.herdr-usage"))
         .join("cache.json")
 }
 
