@@ -1,57 +1,131 @@
 # herdr-usage
 
-이 맥에 로그인된 **Claude Code · Codex · Grok** 계정의 **주간 사용량(한도 대비 %)과 초기화 시각**을 herdr 안에서 보여 주는 플러그인. Python 3.11+ 표준 라이브러리만 쓴다.
+A [herdr](https://github.com/ogulcancelik/herdr) plugin that shows how much of its usage limit each
+agent CLI logged in on your machine has used (% used, time until reset). It covers all 24 of herdr's
+default agents.
 
 ```
-Claude ~1% · Codex 15% · Grok 55%
+Claude ~1% · Codex 15% · Cursor 56% · Antigravity 4% · Grok 55%
 ```
 
-## 설치
+- **All 24 herdr agents.** Every agent kind herdr knows is detected. Where an agent has a limit we
+  can read, you get the numbers; otherwise its row says *No limit info*, *Not logged in* or why.
+- **One small Rust binary, no runtime.** Starts instantly; nothing to install besides the plugin.
+- **Claude without statusLine setup.** Claude Code usage is read with no change to your
+  `~/.claude/settings.json`.
+
+## Install
 
 ```sh
-herdr plugin link ~/Documents/Dev/herdr-usage
-herdr plugin action invoke ryunae.herdr-usage.show   # 팝업 표 (r 새로고침, q 닫기)
+herdr plugin install ryunae/herdr-usage
 ```
 
-단축키(선택): herdr `config.toml`
+The install step builds the binary with `cargo` when Rust is installed. Without Rust it downloads the
+prebuilt binary of the pinned release and checks its SHA-256 before using it (macOS and Linux,
+arm64 and x86_64).
+
+Open it with the `ryunae.herdr-usage.show` action, or bind a key in herdr's `config.toml`:
 
 ```toml
 [[keys.command]]
 key = "prefix+u"
 type = "plugin_action"
 command = "ryunae.herdr-usage.show"
-description = "LLM weekly usage"
+description = "Agent usage"
 ```
 
-탭 바 오른쪽 한 줄(선택): herdr `config.toml` 의 `[ui]`
+One line in the tab bar (optional; `[ui]` section of `config.toml`, adjust the path to the plugin):
 
 ```toml
 tab_bar_right = [
-  { type = "command", command = "sh ~/Documents/Dev/herdr-usage/run.sh line", interval_seconds = 60, timeout_seconds = 60 },
+  { type = "command", command = "sh /path/to/herdr-usage/run.sh line", interval_seconds = 60, timeout_seconds = 60 },
 ]
 ```
 
-`~` 표시는 API 가 아닌 로컬 기록이나 오래된 값이라는 뜻이다.
+`~` before a number means it came from a local record or is stale, not from a fresh API call.
 
-## 어디서 읽나
+## The view
 
-| 제공자 | 1순위 | 폴백 |
+One row per agent: a bar for the main window (weekly when there is one), % used and time until reset.
+Keys: `↑`/`↓` (or `k`/`j`) move, `Enter` details, `Esc` back, `r` refresh, `q` quit.
+It works in narrow windows (columns drop out), with `NO_COLOR`, and in terminals without UTF-8.
+`herdr-usage table`, `line` and `json` print the same data as text.
+
+## Supported agents
+
+"Verified" means checked on a real machine with a logged-in account. The rest follow each tool's
+docs and source code and may need fixes; reports are welcome.
+
+| Agent | What is shown | Where it comes from | Verified |
+|---|---|---|---|
+| Claude Code | 5h, weekly (+ per-model weekly) | OAuth usage API → `~/.claude.json` cache → `claude -p /usage` | yes |
+| Codex | 5h, weekly | `chatgpt.com` usage API → latest session log | yes |
+| Grok | weekly / monthly credits | Grok billing API → Grok's own log | yes |
+| Cursor | monthly plan usage | Cursor dashboard API | yes |
+| Antigravity (`agy`) | 5h, weekly per model group | `agy usage --json` | yes |
+| Hermes Agent | login + which provider it uses | `~/.hermes/auth.json` | yes |
+| Gemini CLI | daily per model | Code Assist quota API (while the CLI's token is fresh) | no |
+| Devin | daily, weekly | Devin/Windsurf user status API | no |
+| Cline | 5h, weekly, monthly | Cline usage-limits API | no |
+| oh-my-pi (`omp`) | its cached limits | `~/.omp/agent/agent.db` (read-only) | no |
+| OpenCode | 5h, weekly, monthly (OpenCode Go only) | OpenCode Go usage API | no |
+| GitHub Copilot | monthly premium requests | `copilot_internal/user` with `GH_TOKEN` | no |
+| Kimi Code | 5h, weekly | Kimi usages API (while the CLI's token is fresh) | no |
+| Kiro | monthly credits | CodeWhisperer usage limits | no |
+| Factory Droid | 5h, weekly, monthly | Factory limits API with `FACTORY_API_KEY` | no |
+| Amp | daily free tier, free credits | `amp usage` | no |
+| Kilo Code | monthly Kilo Pass | Kilo API | no |
+| Muse Code | 5h, weekly | Muse key API (token in file only) | no |
+| Pi, Mastra Code, Qoder CLI, Qwen Code, Letta Code, maki | login only, *No limit info* | these have no readable limit | no |
+
+Agents that are not installed are not shown.
+
+## Privacy
+
+- Login tokens are **read only**: used in the request header to the agent's own service, and never
+  stored, logged, printed or sent anywhere else.
+- Tokens are never refreshed and credential files are never written (refreshing could log the real
+  CLI out). Keychain items that would trigger a macOS permission prompt are not read.
+- Results are cached for 5 minutes in herdr's plugin state directory: numbers, times and account
+  names only.
+- No config file of yours is changed.
+
+## Compared with senna-lang/herdr-agent-usage
+
+[herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage) is an excellent plugin with a
+different focus. Pick the one that fits.
+
+| | herdr-usage | herdr-agent-usage |
 |---|---|---|
-| Claude | `api.anthropic.com/api/oauth/usage` (키체인 `Claude Code-credentials` 토큰) | `~/.claude.json` `cachedUsageUtilization` → `claude -p /usage` 출력 |
-| Codex | `chatgpt.com/backend-api/wham/usage` (`~/.codex/auth.json`) | 최신 `~/.codex/sessions/**/rollout-*.jsonl` 의 `rate_limits` |
-| Grok | `cli-chat-proxy.grok.com/v1/billing?format=credits` (`~/.grok/auth.json`) | `~/.grok/logs/unified.jsonl` 의 billing 기록 |
+| Agents | all 24 herdr agents (17 with limits) | Claude, Codex, OpenCode Go, Grok |
+| Claude | no setup | needs a statusLine hook |
+| Per-pane context meter | – | yes |
+| Toasts, burn rate / run-out prediction | – | yes |
+| API-key spend | – | yes |
+| herdr desktop app layout | – | yes |
+| Maturity | new | more mature and tested |
+| Runtime | single Rust binary | single Go binary |
 
-- 토큰은 HTTP 헤더에만 쓰고, 출력·캐시·로그에 남기지 않는다. **토큰을 갱신하거나 자격 파일에 쓰지 않는다**(갱신하면 원래 CLI 가 로그아웃될 수 있다).
-- 결과는 5분 캐시한다(`~/.local/state/herdr/plugins/ryunae.herdr-usage/cache.json`, 숫자·시각·계정 이름만). 실패해도 5분 쉬고, 마지막 성공값을 보여 준다.
-- 사용자 설정 파일(`~/.claude/settings.json`, herdr `config.toml`)은 건드리지 않는다.
+## Credits
 
-## 개발
+Ways to read some limits were learned from these MIT-licensed projects (no code copied):
+[senna-lang/herdr-agent-usage](https://github.com/senna-lang/herdr-agent-usage) (omp usage table),
+[levi-qiao/herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) (Cursor, Devin,
+OpenCode Go, Kilo, Muse) and [steipete/CodexBar](https://github.com/steipete/CodexBar) (Gemini,
+Antigravity, Cline, Copilot, Kimi, Kiro, Factory, Amp). Each provider file names its source.
+
+## Development
 
 ```sh
-uv sync
-uv run pytest -q
-uv run ruff check . && uv run ruff format --check .
-./run.sh table --force   # 직접 실행
+cargo test
+cargo clippy -- -D warnings
+cargo fmt --check
+cargo build --release && herdr plugin link .   # `plugin link` does not run the build step
+./run.sh table --force                          # real accounts, network
 ```
 
-설계와 근거: `docs/plans/2026-12-08-weekly-usage-plugin.md`
+Design notes: `docs/plans/2026-12-08-all-agents-rust.md`.
+
+## License
+
+MIT

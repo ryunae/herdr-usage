@@ -1,3 +1,9 @@
 #!/bin/sh
-# herdr entry point: stdlib-only Python, no venv needed at runtime.
-exec python3 "$(cd "$(dirname "$0")" && pwd -P)/src/herdr_usage/usage.py" "$@"
+# Entry point for herdr panes and the tab bar (`sh run.sh line`).
+ROOT="$(cd "$(dirname "$0")" && pwd -P)"
+BIN="$ROOT/target/release/herdr-usage"
+if [ ! -x "$BIN" ]; then
+    echo "herdr-usage not built (run scripts/install.sh)"
+    exit 1
+fi
+exec "$BIN" "$@"
