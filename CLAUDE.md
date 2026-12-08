@@ -13,7 +13,8 @@ herdr(터미널 0.9.5) 플러그인. herdr 기본 에이전트 24종의 사용 �
 
 - `src/providers/<kind>.rs` 공급자 하나 = 파일 하나, `Provider` trait 하나(감지·조회). 등록은 `providers::all()` (herdr 순서).
 - `cache.rs` 병렬 수집·5분 캐시·마지막 성공값, `render.rs` 텍스트, `tui.rs` 화면.
-- `run.sh` 는 `target/release/herdr-usage` 를 부른다. 사용자 탭 바가 `sh …/run.sh line` 을 60초마다 부르므로 `line` 출력 형식을 유지한다.
+- `run.sh` 는 `target/release/herdr-usage` 를 부른다. 이 맥 탭 바가 `sh …/run.sh line` 을 60초마다 부르므로 `run.sh` 와 `line` 출력 형식을 유지한다.
+- 설치 훅은 바이너리를 `${XDG_STATE_HOME:-~/.local/state}/herdr/plugins/ryunae.herdr-usage/bin/herdr-usage` 에 심링크한다(설치 폴더는 업데이트마다 바뀜). 캐시(`cache.rs`)와 같은 상태 폴더다.
 - 설치: `[[build]]` → `scripts/install.sh` (cargo 빌드, 없으면 `scripts/checksums.txt` 에 고정한 릴리스를 SHA-256 확인 후 받음). 릴리스 뒤 그 파일에 버전과 SHA256SUMS 를 적는다.
 
 ## 규칙
