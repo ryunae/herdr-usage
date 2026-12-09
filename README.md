@@ -47,7 +47,7 @@ tab_bar_right = [
 ]
 ```
 
-`~` before a number means it came from a local record or is stale, not from a fresh API call.
+`~` before a number means it came from a local record or is stale, not from a fresh API call. If it was recorded an hour or more ago its age follows, e.g. `Claude ~9% (19h)`.
 
 ## The view
 

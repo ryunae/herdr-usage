@@ -45,7 +45,7 @@ fn main() {
             }
         }
         "tui" | "table" => println!("{}", render::table(&collect(), util::now())),
-        "line" => println!("{}", render::line(&collect())),
+        "line" => println!("{}", render::line(&collect(), util::now())),
         "json" => println!("{}", serde_json::to_string_pretty(&collect()).unwrap_or_default()),
         other => {
             eprintln!("unknown command: {other}\n\n{HELP}");
