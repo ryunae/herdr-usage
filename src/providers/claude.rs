@@ -148,19 +148,27 @@ fn local(acct: &Option<String>) -> Option<Report> {
 const FRESH: i64 = 15 * 60;
 
 /// After the API: a fresh cache wins; else the CLI; else the old cache, marked stale.
-fn after_api(cached: Option<Report>, cli: impl FnOnce() -> Option<Report>, now: i64) -> Option<Report> {
+fn after_api(cached: Option<Report>, cli: impl FnOnce() -> Result<Report, String>, now: i64) -> Option<Report> {
     if cached.as_ref().is_some_and(|c| now - c.observed_at <= FRESH) {
         return cached;
     }
-    cli().or_else(|| {
-        cached.map(|c| Report { stale: true, ..c }.note("`claude -p /usage` failed; showing Claude Code's last cached numbers."))
-    })
+    cli().map_or_else(
+        |why| {
+            let note = format!("`claude -p /usage` failed ({why}); showing Claude Code's last cached numbers.");
+            cached.map(|c| Report { stale: true, ..c }.note(note))
+        },
+        Some,
+    )
 }
 
-fn cli(acct: &Option<String>) -> Option<Report> {
-    let out = util::run(&D.bin()?, &["-p", "/usage"], Duration::from_secs(45))?;
+fn cli(acct: &Option<String>) -> Result<Report, String> {
+    let bin = D.bin().ok_or("`claude` not found")?;
+    let out = util::run(&bin, &["-p", "/usage"], Duration::from_secs(45))?;
     let wins = parse_cli(&out, util::now());
-    (!wins.is_empty()).then(|| Report::ok(KIND, NAME, acct.clone(), wins, Source::Cli))
+    if wins.is_empty() {
+        return Err("it printed no usage lines".into());
+    }
+    Ok(Report::ok(KIND, NAME, acct.clone(), wins, Source::Cli))
 }
 
 impl Provider for Claude {
@@ -215,12 +223,13 @@ mod tests {
         let now = util::now();
         let week = |pct| vec![Window::new("Week", pct, Some(now + 86_400), Some(WEEK))];
         let cached = |age| Some(Report::ok(KIND, NAME, None, week(1.0), Source::Local).observed(Some(now - age)));
-        let cli = || Some(Report::ok(KIND, NAME, None, week(7.0), Source::Cli));
+        let cli = || Ok(Report::ok(KIND, NAME, None, week(7.0), Source::Cli));
         // 5 hours old: the CLI's 7% wins over the cached 1%.
         assert_eq!(after_api(cached(5 * HOUR), cli, now).unwrap().windows[0].percent, 7.0);
         // Old cache and the CLI fails: cached numbers, marked stale.
-        let r = after_api(cached(5 * HOUR), || None, now).unwrap();
+        let r = after_api(cached(5 * HOUR), || Err("timed out after 45s".into()), now).unwrap();
         assert!(r.stale && r.windows[0].percent == 1.0);
+        assert!(r.note.unwrap().contains("timed out after 45s"));
         // Fresh cache: used without running the CLI.
         let r = after_api(cached(60), || panic!("CLI must not run"), now).unwrap();
         assert_eq!((r.windows[0].percent, r.stale), (1.0, false));

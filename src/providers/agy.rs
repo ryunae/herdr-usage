@@ -77,7 +77,9 @@ impl Provider for Agy {
         if let Some(r) = super::gate(&D, KIND, NAME) {
             return r;
         }
-        let out = D.bin().and_then(|b| util::run(&b, &["usage", "--json"], Duration::from_secs(90)));
+        let out = D
+            .bin()
+            .and_then(|b| util::run(&b, &["usage", "--json"], Duration::from_secs(90)).ok());
         let v: Value = out.and_then(|o| serde_json::from_str(&o).ok()).unwrap_or_default();
         let wins = parse(&v);
         Some(if wins.is_empty() {

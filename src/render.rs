@@ -30,13 +30,25 @@ fn short_name(r: &Report) -> &str {
     r.name.split_whitespace().next().unwrap_or(&r.name)
 }
 
-/// Tab bar line: only agents with numbers. "~" marks local or stale numbers.
-pub fn line(reports: &[Report]) -> String {
+/// Tab bar line: only agents with numbers. "~" marks local or stale numbers; ones recorded
+/// an hour or more ago also show their age, e.g. "~9% (19h)".
+pub fn line(reports: &[Report], now: i64) -> String {
     let parts: Vec<_> = reports
         .iter()
         .filter_map(|r| {
-            r.primary()
-                .map(|w| format!("{} {}{:.0}%", short_name(r), if r.approx() { "~" } else { "" }, w.percent))
+            let w = r.primary()?;
+            let age = now - r.observed_at;
+            let old = if r.approx() && age >= 3600 {
+                format!(" ({})", dur(age).split(' ').next().unwrap_or_default())
+            } else {
+                String::new()
+            };
+            Some(format!(
+                "{} {}{:.0}%{old}",
+                short_name(r),
+                if r.approx() { "~" } else { "" },
+                w.percent
+            ))
         })
         .collect();
     if parts.is_empty() {
@@ -179,7 +191,10 @@ mod tests {
             ok("Grok", 55.0, Source::Local),
             Report::new("claude", "Claude Code", Status::Error).note("x"),
         ];
-        assert_eq!(line(&rs), "Codex 15% · Grok ~55%");
+        let now = util::now();
+        assert_eq!(line(&rs, now), "Codex 15% · Grok ~55%");
+        // 19 hours later the local number shows its age; the API number is taken as exact.
+        assert_eq!(line(&rs, now + 19 * 3600 + 60), "Codex 15% · Grok ~55% (19h)");
         assert_eq!(dur(2 * 86_400 + 3 * 3600), "2d 3h");
         let t = table(&rs, util::now());
         assert!(t.contains("15.0%") && t.contains("Error: x"));

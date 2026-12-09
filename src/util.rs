@@ -207,7 +207,7 @@ pub fn keychain(service: &str, account: Option<&str>) -> Option<String> {
         args.extend(["-a", a]);
     }
     args.push("-w");
-    let out = run(Path::new("/usr/bin/security"), &args, Duration::from_secs(5))?;
+    let out = run(Path::new("/usr/bin/security"), &args, Duration::from_secs(5)).ok()?;
     let v = out.trim().to_string();
     (!v.is_empty()).then_some(v)
 }
@@ -225,8 +225,8 @@ pub fn keychain_exists(service: &str) -> bool {
 
 // ---------- processes and files ----------
 
-/// Run a command with stdin closed; stdout on success within the timeout, else None.
-pub fn run(exe: &Path, args: &[&str], timeout: Duration) -> Option<String> {
+/// Run a command with stdin closed; stdout if it ends within the timeout, else a short reason.
+pub fn run(exe: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
     let mut child = Command::new(exe)
         .args(args)
         .env("NO_COLOR", "1")
@@ -234,8 +234,8 @@ pub fn run(exe: &Path, args: &[&str], timeout: Duration) -> Option<String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
+        .map_err(|_| "could not start")?;
+    let mut stdout = child.stdout.take().ok_or("could not start")?;
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = stdout.read_to_string(&mut s);
@@ -249,11 +249,11 @@ pub fn run(exe: &Path, args: &[&str], timeout: Duration) -> Option<String> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                return Err(format!("timed out after {}s", timeout.as_secs()));
             }
         }
     }
-    reader.join().ok()
+    reader.join().map_err(|_| "could not read output".into())
 }
 
 /// Last lines of a file, reading at most `max_bytes` from its end.
@@ -319,10 +319,7 @@ mod tests {
 
     #[test]
     fn run_times_out() {
-        assert!(run(Path::new("/bin/sleep"), &["5"], Duration::from_millis(200)).is_none());
-        assert_eq!(
-            run(Path::new("/bin/echo"), &["hi"], Duration::from_secs(5)).as_deref(),
-            Some("hi\n")
-        );
+        assert!(run(Path::new("/bin/sleep"), &["5"], Duration::from_millis(200)).is_err());
+        assert_eq!(run(Path::new("/bin/echo"), &["hi"], Duration::from_secs(5)).as_deref(), Ok("hi\n"));
     }
 }
