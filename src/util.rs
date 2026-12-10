@@ -226,10 +226,13 @@ pub fn keychain_exists(service: &str) -> bool {
 // ---------- processes and files ----------
 
 /// Run a command with stdin closed; stdout if it ends within the timeout, else a short reason.
+/// `CLAUDE_CODE_OAUTH_TOKEN` is not passed on: with it set, `claude -p /usage` prints the
+/// session's cost instead of the plan's limits (herdr inherits it from the shell that started it).
 pub fn run(exe: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
     let mut child = Command::new(exe)
         .args(args)
         .env("NO_COLOR", "1")
+        .env_remove("CLAUDE_CODE_OAUTH_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -321,5 +324,12 @@ mod tests {
     fn run_times_out() {
         assert!(run(Path::new("/bin/sleep"), &["5"], Duration::from_millis(200)).is_err());
         assert_eq!(run(Path::new("/bin/echo"), &["hi"], Duration::from_secs(5)).as_deref(), Ok("hi\n"));
+        // Holds whatever the parent has set: run the tests with CLAUDE_CODE_OAUTH_TOKEN=x to see it bite.
+        let sh = run(
+            Path::new("/bin/sh"),
+            &["-c", "echo ${CLAUDE_CODE_OAUTH_TOKEN-unset}"],
+            Duration::from_secs(5),
+        );
+        assert_eq!(sh.as_deref(), Ok("unset\n"));
     }
 }
