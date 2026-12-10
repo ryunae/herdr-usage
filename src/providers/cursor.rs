@@ -56,6 +56,13 @@ impl Provider for Cursor {
         }
         let acct = util::read_json(&util::home_path(".cursor/cli-config.json"))
             .and_then(|v| util::get_str(&v, "authInfo.email").map(str::to_string));
+        if super::grok::on_cursor_plan() {
+            return Some(
+                Report::new(KIND, NAME, Status::NoInfo)
+                    .account(acct)
+                    .note("Same plan as Grok Build; its usage shows on the Grok row."),
+            );
+        }
         let Some(tok) = token() else {
             return Some(
                 Report::new(KIND, NAME, Status::NoInfo)

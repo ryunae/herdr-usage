@@ -45,6 +45,24 @@ pub fn local(dir: &Path, acct: Option<String>) -> Option<Report> {
         })
 }
 
+/// The login Grok uses: the entry of `auth.json` that expires last.
+fn login(auth: &Value) -> Option<&Value> {
+    auth.as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+        .filter(|v| util::has(v, "key"))
+        .max_by_key(|v| v.get("expires_at").and_then(Value::as_str).unwrap_or("").to_string())
+}
+
+fn via_cursor(entry: &Value) -> bool {
+    util::get_str(entry, "oidc_issuer") == Some("https://cursor.com")
+}
+
+/// Grok Build is signed in through Cursor: both CLIs then run on one plan, shown on the Grok row.
+pub fn on_cursor_plan() -> bool {
+    util::read_json(&home().join("auth.json")).is_some_and(|a| login(&a).is_some_and(via_cursor))
+}
+
 impl Provider for Grok {
     fn kind(&self) -> &'static str {
         KIND
@@ -55,19 +73,13 @@ impl Provider for Grok {
     fn fetch(&self) -> Option<Report> {
         let dir = home();
         let auth = util::read_json(&dir.join("auth.json")).unwrap_or(Value::Null);
-        let entry = auth
-            .as_object()
-            .into_iter()
-            .flat_map(|m| m.values())
-            .filter(|v| util::has(v, "key"))
-            .max_by_key(|v| v.get("expires_at").and_then(Value::as_str).unwrap_or("").to_string());
-        let Some(entry) = entry else {
+        let Some(entry) = login(&auth) else {
             return (util::which(&["grok"]).is_some() || dir.exists()).then(|| Report::new(KIND, NAME, Status::LoggedOut));
         };
         let acct = util::get_str(entry, "email").map(str::to_string);
         // expires_at is not used to skip the call: keys were observed to keep working past it.
         let bearer = format!("Bearer {}", util::get_str(entry, "key").unwrap_or_default());
-        if util::get_str(entry, "oidc_issuer") == Some("https://cursor.com") {
+        if via_cursor(entry) {
             let (s, body) = util::http_post(
                 super::cursor::USAGE_URL,
                 &[("Authorization", &bearer), ("Connect-Protocol-Version", "1")],
@@ -105,6 +117,17 @@ impl Provider for Grok {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn login_picks_latest_and_knows_cursor() {
+        let auth = json!({
+            "https://auth.x.ai::id": {"key": "a", "expires_at": "2026-12-08T00:00:00Z", "oidc_issuer": "https://auth.x.ai"},
+            "cursor::session": {"key": "b", "expires_at": "2027-02-06T00:00:00Z", "oidc_issuer": "https://cursor.com"},
+        });
+        assert!(via_cursor(login(&auth).unwrap()));
+        let xai = json!({"x": {"key": "a", "expires_at": "2027-01-01T00:00:00Z", "oidc_issuer": "https://auth.x.ai"}});
+        assert!(!via_cursor(login(&xai).unwrap()));
+    }
 
     #[test]
     fn period_labels() {
