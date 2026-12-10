@@ -1,9 +1,10 @@
 //! Cursor CLI (`cursor-agent`). The usage call the CLI itself makes:
-//! POST api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage. Monthly window.
+//! POST api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage. The window is the
+//! billing cycle, named from its length (a week on some plans, a month on others).
 //! Method reference: levi-qiao/herdr-agent-usage `src/providers/cursor.rs`.
 
 use super::{Detect, Login, Provider};
-use crate::model::{MONTH, Report, Source, Status, Window};
+use crate::model::{MONTH, Report, Source, Status, Window, label_for};
 use crate::util;
 use serde_json::{Value, json};
 
@@ -24,9 +25,13 @@ const D: Detect = Detect {
 
 pub fn parse(body: &Value) -> Vec<Window> {
     let reset = util::get_epoch(body, "billingCycleEnd");
-    [("planUsage.totalPercentUsed", "Month"), ("planUsage.apiPercentUsed", "Month (API)")]
+    let secs = reset
+        .zip(util::get_epoch(body, "billingCycleStart"))
+        .map_or(MONTH, |(end, start)| end - start);
+    let name = label_for(secs);
+    [("planUsage.totalPercentUsed", ""), ("planUsage.apiPercentUsed", " (API)")]
         .iter()
-        .filter_map(|(p, label)| Some(Window::new(*label, util::get_num(body, p)?, reset, Some(MONTH))))
+        .filter_map(|(p, tag)| Some(Window::new(format!("{name}{tag}"), util::get_num(body, p)?, reset, Some(secs))))
         .collect()
 }
 
@@ -87,5 +92,10 @@ mod tests {
             (w[0].label.as_str(), w[0].percent, w[0].resets_at),
             ("Month", 55.6, Some(end / 1000))
         );
+        // A 7-day billing cycle is a weekly window.
+        let start = end - 7 * 86_400 * 1000;
+        let body =
+            json!({"billingCycleStart": start.to_string(), "billingCycleEnd": end.to_string(), "planUsage": {"totalPercentUsed": 88.6}});
+        assert_eq!(parse(&body)[0].label, "Week");
     }
 }
