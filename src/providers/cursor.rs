@@ -23,6 +23,8 @@ const D: Detect = Detect {
     ],
 };
 
+pub const USAGE_URL: &str = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
+
 pub fn parse(body: &Value) -> Vec<Window> {
     let reset = util::get_epoch(body, "billingCycleEnd");
     let secs = reset
@@ -63,7 +65,7 @@ impl Provider for Cursor {
         };
         let bearer = format!("Bearer {tok}");
         let (s, body) = util::http_post(
-            "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+            USAGE_URL,
             &[("Authorization", &bearer), ("Connect-Protocol-Version", "1")],
             &json!({}),
         );

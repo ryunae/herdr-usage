@@ -1,5 +1,6 @@
 //! Grok Build. Order: cli-chat-proxy.grok.com/v1/billing (`~/.grok/auth.json` key) ->
 //! the billing record Grok itself writes to `~/.grok/logs/unified.jsonl`.
+//! When Grok is signed in through Cursor it runs on the Cursor plan, and that plan's usage is read.
 
 use super::Provider;
 use crate::model::{DAY, MONTH, Report, Source, Status, WEEK, Window};
@@ -66,6 +67,19 @@ impl Provider for Grok {
         let acct = util::get_str(entry, "email").map(str::to_string);
         // expires_at is not used to skip the call: keys were observed to keep working past it.
         let bearer = format!("Bearer {}", util::get_str(entry, "key").unwrap_or_default());
+        if util::get_str(entry, "oidc_issuer") == Some("https://cursor.com") {
+            let (s, body) = util::http_post(
+                super::cursor::USAGE_URL,
+                &[("Authorization", &bearer), ("Connect-Protocol-Version", "1")],
+                &serde_json::json!({}),
+            );
+            let wins = body.filter(|_| s == 200).map(|b| super::cursor::parse(&b)).unwrap_or_default();
+            if !wins.is_empty() {
+                return Some(
+                    Report::ok(KIND, NAME, acct, wins, Source::Api).note("Signed in through Cursor: this is the Cursor plan's usage."),
+                );
+            }
+        }
         let (s, body) = util::http_get(
             "https://cli-chat-proxy.grok.com/v1/billing?format=credits",
             &[("Authorization", &bearer), ("x-xai-token-auth", "xai-grok-cli")],
