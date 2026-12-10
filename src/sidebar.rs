@@ -11,7 +11,9 @@ use std::time::Duration;
 const SOURCE: &str = "ryunae.herdr-usage";
 /// Tokens vanish after this long without a refresh, so a stopped plugin leaves no old numbers.
 const TTL_MS: &str = "600000";
-const TAIL: u64 = 512 * 1024;
+/// How far back to look for the last model: a short tail first, then a long one (a pasted
+/// image alone can fill the short one).
+const TAILS: [u64; 2] = [512 * 1024, 16 * 1024 * 1024];
 const TOKENS: [&str; 6] = ["usage", "usage_low", "usage_mid", "usage_high", "model", "effort"];
 
 pub const CONFIG: &str = r##"# Paste into herdr's config.toml, then run: herdr server reload-config
@@ -54,7 +56,8 @@ fn short_effort(e: &str) -> &str {
 
 /// Model and effort from the last record of `kind` in a session log, newest first.
 fn last_model(lines: &[String], kind: &str, model: &str, effort: &str) -> Option<(String, Option<String>)> {
-    lines.iter().rev().find_map(|l| {
+    let tag = format!("\"type\":\"{kind}\"");
+    lines.iter().rev().filter(|l| l.contains(&tag)).find_map(|l| {
         let v: Value = serde_json::from_str(l).ok()?;
         (util::get_str(&v, "type") == Some(kind)).then_some(())?;
         let m = util::get_str(&v, model).filter(|m| !m.starts_with('<'))?;
@@ -88,11 +91,14 @@ fn model_effort(agent: &str, id: &str) -> Option<(String, Option<String>)> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return None;
     }
-    let lines = util::tail_lines(&session_file(agent, id)?, TAIL);
-    let (m, e) = match agent {
-        "claude" => last_model(&lines, "assistant", "message.model", "effort")?,
-        _ => last_model(&lines, "turn_context", "payload.model", "payload.effort")?,
-    };
+    let file = session_file(agent, id)?;
+    let (m, e) = TAILS.iter().find_map(|&n| {
+        let lines = util::tail_lines(&file, n);
+        match agent {
+            "claude" => last_model(&lines, "assistant", "message.model", "effort"),
+            _ => last_model(&lines, "turn_context", "payload.model", "payload.effort"),
+        }
+    })?;
     Some((short_model(&m), e.map(|e| short_effort(&e).to_string())))
 }
 
