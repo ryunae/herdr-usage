@@ -49,6 +49,41 @@ tab_bar_right = [
 
 `~` before a number means it came from a local record or is stale, not from a fresh API call. If it was recorded an hour or more ago its age follows, e.g. `Claude ~9% (19h)`.
 
+## In the sidebar
+
+Each agent row in herdr's sidebar can show that pane's model, effort and usage:
+
+```
+● Engram · Note
+  claude · opus-5.5 · max · 54%
+```
+
+The plugin sends the values when herdr starts, when an agent's status changes and when you move
+to another pane. herdr decides where they show, so add the rows to `config.toml` yourself
+(`herdr-usage sidebar --print-config` prints them), then run `herdr server reload-config`:
+
+```toml
+[ui.sidebar.agents]
+rows = [
+  ["state_icon", "workspace", "tab"],
+  ["agent", "$model", "$effort",
+   { token = "$usage_low", fg = "#a6e3a1" },
+   { token = "$usage_mid", fg = "#f9e2af" },
+   { token = "$usage_high", fg = "#f38ba8" }],
+]
+```
+
+| Token | Example | Meaning |
+|---|---|---|
+| `$usage` | `54%` | The agent's main window (weekly when there is one). `~` marks cached numbers |
+| `$usage_low` `$usage_mid` `$usage_high` | `54%` | The same number under one name by level (below 50, 50 to 80, 80 and up), so each level can have a colour |
+| `$model` | `opus-5.5` | The model that pane's session last used (Claude Code, Codex, Grok Build). Antigravity: its model setting, the same for all its panes |
+| `$effort` | `max` | That session's effort, for the same agents |
+
+Without colours, use `$usage` alone. Values disappear 10 minutes after the last update, so the
+sidebar never shows numbers from a plugin that stopped running. The rows apply to the expanded
+sidebar only.
+
 ## The view
 
 One row per agent: a bar for the main window (weekly when there is one), % used and time until reset.

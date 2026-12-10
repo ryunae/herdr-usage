@@ -32,6 +32,11 @@ mod pi;
 mod qodercli;
 mod qwen;
 
+/// Cursor and Grok Build share one plan (Grok Build signs in through Cursor).
+pub fn grok_on_cursor_plan() -> bool {
+    grok::on_cursor_plan()
+}
+
 pub trait Provider: Sync {
     fn kind(&self) -> &'static str;
     fn name(&self) -> &'static str;

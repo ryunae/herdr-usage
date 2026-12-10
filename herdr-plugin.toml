@@ -10,6 +10,18 @@ platforms = ["macos", "linux"]
 platforms = ["linux", "macos"]
 command = ["/bin/sh", "scripts/install.sh"]
 
+# Sidebar tokens (usage, model, effort per agent pane): one-shot runs, no daemon.
+[[startup]]
+command = ["sh", "run.sh", "sidebar"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "run.sh", "sidebar"]
+
+[[events]]
+on = "pane.focused"
+command = ["sh", "run.sh", "sidebar"]
+
 [[panes]]
 id = "dashboard"
 title = "Agent usage"

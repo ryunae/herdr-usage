@@ -4,6 +4,7 @@ mod cache;
 mod model;
 mod providers;
 mod render;
+mod sidebar;
 mod tui;
 mod util;
 
@@ -18,6 +19,8 @@ Commands:
   table   Plain text table (default when not a terminal)
   line    One line for the herdr tab bar
   json    Reports as JSON
+  sidebar Send usage, model and effort of each agent pane to the herdr sidebar
+          (--print-config prints the sidebar rows to paste into herdr's config)
 
 Options:
   --force     Fetch now instead of using results younger than 5 minutes
@@ -47,6 +50,14 @@ fn main() {
         "tui" | "table" => println!("{}", render::table(&collect(), util::now())),
         "line" => println!("{}", render::line(&collect(), util::now())),
         "json" => println!("{}", serde_json::to_string_pretty(&collect()).unwrap_or_default()),
+        "sidebar" if args.iter().any(|a| a == "--print-config") => println!("{}", sidebar::CONFIG),
+        "sidebar" => match sidebar::push(&collect()) {
+            Ok(n) => println!("sidebar: updated {n} agent panes"),
+            Err(e) => {
+                eprintln!("herdr-usage sidebar: {e}");
+                std::process::exit(1);
+            }
+        },
         other => {
             eprintln!("unknown command: {other}\n\n{HELP}");
             std::process::exit(2);
