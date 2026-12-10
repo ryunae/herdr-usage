@@ -77,8 +77,8 @@ rows = [
 |---|---|---|
 | `$usage` | `54%` | The agent's main window (weekly when there is one). `~` marks cached numbers |
 | `$usage_low` `$usage_mid` `$usage_high` | `54%` | The same number under one name by level (below 50, 50 to 80, 80 and up), so each level can have a colour |
-| `$model` | `opus-5.5` | The model that pane's session last used (Claude Code and Codex) |
-| `$effort` | `max` | That session's effort (Claude Code and Codex) |
+| `$model` | `opus-5.5` | The model that pane's session last used (Claude Code, Codex, Grok Build). Antigravity: its model setting, the same for all its panes |
+| `$effort` | `max` | That session's effort, for the same agents |
 
 Without colours, use `$usage` alone. Values disappear 10 minutes after the last update, so the
 sidebar never shows numbers from a plugin that stopped running. The rows apply to the expanded

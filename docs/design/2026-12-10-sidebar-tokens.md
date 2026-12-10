@@ -66,12 +66,11 @@ herdr 가 칸마다 에이전트 세션 번호를 알려 준다(`agent_session.v
 |---|---|---|---|
 | Claude | `~/.claude/projects/*/<세션번호>.jsonl` | 마지막 assistant 줄의 `message.model`, 같은 줄의 `effort` | 이 맥에서 확인 |
 | Codex | `~/.codex/sessions/**/rollout-*-<세션번호>.jsonl` | 마지막 `turn_context` 의 `payload.model`, `payload.effort` | 파일 모양은 확인, herdr 가 주는 번호와 파일 이름이 맞는지는 미확인 |
-| Grok Build | 미정 | 세션 번호로 파일을 못 찾았다 | 미확인 |
-| Antigravity | 미정 | 대화가 DB 파일에 있다 | 미확인 |
+| Grok Build | `~/.grok/agent-host/sessions/<세션번호>/grok-session-model`, `grok-session-effort` | 모델은 첫 줄, 이포트는 마지막 줄 | 이 맥에서 확인 |
+| Antigravity | `~/.gemini/antigravity-cli/settings.json` | `model` 값 `Gemini 4 Neon (Medium)` 을 이름과 이포트로 나눈다. 세션별이 아니라 전체 설정이다 | 이 맥에서 확인 |
 
 - 파일은 끝에서 일정 크기만 읽는다(지금 있는 `util::tail_lines`).
 - 못 읽으면 `model`, `effort` 를 안 보낸다. 그 칸은 사용량만 보인다.
-- 이번 범위는 Claude 와 Codex. Grok Build 와 Antigravity 는 믿을 만한 출처를 찾으면 뒤에 넣는다.
 - 모델 이름 줄이기: `claude-` 를 떼고 끝의 `-5-5` 를 `-5.5` 로, 날짜 꼬리(`-20261201`)는 뗀다.
   다른 에이전트는 이름 그대로 보낸다.
 

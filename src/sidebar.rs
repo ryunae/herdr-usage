@@ -86,19 +86,46 @@ fn session_file(agent: &str, id: &str) -> Option<PathBuf> {
     }
 }
 
+/// Antigravity's model setting, e.g. "Gemini 4 Neon (Medium)": one setting for all its panes.
+fn agy_model(setting: &str) -> (String, Option<String>) {
+    match setting.rsplit_once(" (") {
+        Some((m, e)) if e.ends_with(')') => (m.to_string(), Some(short_effort(&e[..e.len() - 1].to_lowercase()).to_string())),
+        _ => (setting.to_string(), None),
+    }
+}
+
 fn model_effort(agent: &str, id: &str) -> Option<(String, Option<String>)> {
+    if agent == "agy" {
+        let v = util::read_json(&util::home_path(".gemini/antigravity-cli/settings.json"))?;
+        return Some(agy_model(util::get_str(&v, "model")?));
+    }
     // The id becomes a file name.
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return None;
     }
-    let file = session_file(agent, id)?;
-    let (m, e) = TAILS.iter().find_map(|&n| {
-        let lines = util::tail_lines(&file, n);
-        match agent {
-            "claude" => last_model(&lines, "assistant", "message.model", "effort"),
-            _ => last_model(&lines, "turn_context", "payload.model", "payload.effort"),
+    let (m, e) = match agent {
+        "grok" => {
+            // Grok Build keeps both in small files next to the session.
+            let dir = util::home_path(".grok/agent-host/sessions").join(id);
+            let read = |f: &str| std::fs::read_to_string(dir.join(f)).ok();
+            let line = |s: String, last: bool| {
+                let mut l = s.lines().filter(|l| !l.trim().is_empty());
+                (if last { l.next_back() } else { l.next() }).map(|l| l.trim().to_string())
+            };
+            let model = line(read("grok-session-model")?, false)?;
+            (model, read("grok-session-effort").and_then(|s| line(s, true)))
         }
-    })?;
+        _ => {
+            let file = session_file(agent, id)?;
+            TAILS.iter().find_map(|&n| {
+                let lines = util::tail_lines(&file, n);
+                match agent {
+                    "claude" => last_model(&lines, "assistant", "message.model", "effort"),
+                    _ => last_model(&lines, "turn_context", "payload.model", "payload.effort"),
+                }
+            })?
+        }
+    };
     Some((short_model(&m), e.map(|e| short_effort(&e).to_string())))
 }
 
@@ -158,7 +185,7 @@ pub fn push(reports: &[Report]) -> Result<usize, String> {
         } else {
             agent
         };
-        let me = util::get_str(p, "agent_session.value").and_then(|s| model_effort(agent, s));
+        let me = model_effort(agent, util::get_str(p, "agent_session.value").unwrap_or_default());
         if report(&bin, id, &tokens(by_kind(kind), me)).is_ok() {
             sent += 1;
         }
@@ -177,6 +204,8 @@ mod tests {
         assert_eq!(short_model("claude-haiku-5-5-20261201"), "haiku-5.5");
         assert_eq!(short_model("gpt-6.1-terra"), "gpt-6.1-terra");
         assert_eq!((short_effort("medium"), short_effort("max")), ("med", "max"));
+        assert_eq!(agy_model("Gemini 4 Neon (Medium)"), ("Gemini 4 Neon".into(), Some("med".into())));
+        assert_eq!(agy_model("Gemini 4 Neon"), ("Gemini 4 Neon".into(), None));
     }
 
     #[test]
