@@ -14,9 +14,9 @@ herdr 플러그인 26개를 조사하니 늘 보여 주는 숫자(사용량, git
 
 ```
 ● Engram · Note
-  claude opus-5.5 max 54%
+  claude · opus-5.5 · max · 54%
 ○ Engram · Note
-  grok 90%
+  grok · 90%
 ```
 
 줄 수는 지금과 같다(두 줄). herdr 문서에는 사이드바가 높이를 넘칠 때 어떻게 되는지 적혀
@@ -104,13 +104,13 @@ herdr 가 칸마다 에이전트 세션 번호를 알려 준다(`agent_session.v
 rows = [
   ["state_icon", "workspace", "tab"],
   ["agent", "$model", "$effort",
-   { token = "$usage_low", fg = "green" },
-   { token = "$usage_mid", fg = "yellow" },
-   { token = "$usage_high", fg = "red" }],
+   { token = "$usage_low", fg = "#a6e3a1" },
+   { token = "$usage_mid", fg = "#f9e2af" },
+   { token = "$usage_high", fg = "#f38ba8" }],
 ]
 ```
 
-색 이름과 줄 표기는 만들면서 herdr 에 실제로 넣어 확인한다.
+herdr 는 색을 `#RGB`/`#RRGGBB` 로만 받고, 값 사이에 ` · ` 를 넣는다(문서로 확인).
 
 ## 안 하는 것
 

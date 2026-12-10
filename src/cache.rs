@@ -34,8 +34,7 @@ fn fetch_safely(p: &dyn Provider) -> Option<Report> {
 
 /// Reports for installed agents, in registry order.
 pub fn collect(providers: &[&dyn Provider], force: bool) -> Vec<Report> {
-    let file = path();
-    let mut cache: HashMap<String, Entry> = std::fs::read_to_string(&file)
+    let mut cache: HashMap<String, Entry> = std::fs::read_to_string(path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
@@ -44,6 +43,15 @@ pub fn collect(providers: &[&dyn Provider], force: bool) -> Vec<Report> {
         .iter()
         .filter(|p| force || now - cache.get(p.kind()).map_or(0, |e| e.tried_at) >= TTL)
         .collect();
+    if due.is_empty() {
+        return current(providers, &cache);
+    }
+    // Mark the attempt before fetching: a run that overlaps this one uses the cache instead
+    // of calling the same services again.
+    for p in &due {
+        cache.entry(p.kind().to_string()).or_default().tried_at = now;
+    }
+    save(&cache);
     let fresh: Vec<_> = std::thread::scope(|s| {
         let handles: Vec<_> = due.iter().map(|p| s.spawn(move || fetch_safely(**p))).collect();
         handles.into_iter().map(|h| h.join().ok().flatten()).collect()
@@ -56,7 +64,12 @@ pub fn collect(providers: &[&dyn Provider], force: bool) -> Vec<Report> {
         e.tried_at = now;
         e.result = res;
     }
-    let out = providers
+    save(&cache);
+    current(providers, &cache)
+}
+
+fn current(providers: &[&dyn Provider], cache: &HashMap<String, Entry>) -> Vec<Report> {
+    providers
         .iter()
         .filter_map(|p| {
             let e = cache.get(p.kind())?;
@@ -70,17 +83,20 @@ pub fn collect(providers: &[&dyn Provider], force: bool) -> Vec<Report> {
                 _ => Some(r),
             }
         })
-        .collect();
+        .collect()
+}
+
+fn save(cache: &HashMap<String, Entry>) {
+    let file = path();
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
-        let tmp = file.with_extension("json.tmp");
-        if let Ok(s) = serde_json::to_string(&cache)
+        let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+        if let Ok(s) = serde_json::to_string(cache)
             && std::fs::write(&tmp, s).is_ok()
         {
             let _ = std::fs::rename(&tmp, &file);
         }
     }
-    out
 }
 
 #[cfg(test)]
