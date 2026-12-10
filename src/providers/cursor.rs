@@ -23,6 +23,8 @@ const D: Detect = Detect {
     ],
 };
 
+pub const USAGE_URL: &str = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
+
 pub fn parse(body: &Value) -> Vec<Window> {
     let reset = util::get_epoch(body, "billingCycleEnd");
     let secs = reset
@@ -54,6 +56,13 @@ impl Provider for Cursor {
         }
         let acct = util::read_json(&util::home_path(".cursor/cli-config.json"))
             .and_then(|v| util::get_str(&v, "authInfo.email").map(str::to_string));
+        if super::grok::on_cursor_plan() {
+            return Some(
+                Report::new(KIND, NAME, Status::NoInfo)
+                    .account(acct)
+                    .note("Same plan as Grok Build; its usage shows on the Grok row."),
+            );
+        }
         let Some(tok) = token() else {
             return Some(
                 Report::new(KIND, NAME, Status::NoInfo)
@@ -63,7 +72,7 @@ impl Provider for Cursor {
         };
         let bearer = format!("Bearer {tok}");
         let (s, body) = util::http_post(
-            "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+            USAGE_URL,
             &[("Authorization", &bearer), ("Connect-Protocol-Version", "1")],
             &json!({}),
         );
