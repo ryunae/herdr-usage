@@ -1,6 +1,6 @@
 id = "ryunae.herdr-usage"
 name = "Agent Usage"
-version = "0.1.3"
+version = "0.1.4"
 min_herdr_version = "0.9.0"
 description = "Usage limits (% used, reset time) of every herdr agent CLI logged in on this machine"
 platforms = ["macos", "linux"]
