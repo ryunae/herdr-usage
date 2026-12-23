@@ -251,12 +251,13 @@ mod tests {
         let text = "You are currently using your subscription\n\n\
             Current week (all models): 1% used · resets Dec 15 at 8am (Asia/Seoul)\n\
             Current week (Fable): 0% used · resets Dec 15 at 8am (Asia/Seoul)\n";
-        let now = seoul(2026, 12, 8, 10, 0);
+        // Far ahead: a window whose reset time has passed by the real clock counts as 0%.
+        let now = seoul(2099, 12, 8, 10, 0);
         let w = parse_cli(text, now);
         assert_eq!(w.len(), 2);
         assert_eq!((w[0].label.as_str(), w[0].percent), ("Week", 1.0));
         assert_eq!(w[1].label, "Week (Fable)");
-        assert_eq!(w[0].resets_at, Some(seoul(2026, 12, 15, 8, 0)));
+        assert_eq!(w[0].resets_at, Some(seoul(2099, 12, 15, 8, 0)));
     }
 
     #[test]

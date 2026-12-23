@@ -77,9 +77,10 @@ impl Provider for Agy {
         if let Some(r) = super::gate(&D, KIND, NAME) {
             return r;
         }
+        // Every other agent waits for this one. It answers in 2-4 s, so 30 s already means it is stuck.
         let out = D
             .bin()
-            .and_then(|b| util::run(&b, &["usage", "--json"], Duration::from_secs(90)).ok());
+            .and_then(|b| util::run(&b, &["usage", "--json"], Duration::from_secs(30)).ok());
         let v: Value = out.and_then(|o| serde_json::from_str(&o).ok()).unwrap_or_default();
         let wins = parse(&v);
         Some(if wins.is_empty() {
